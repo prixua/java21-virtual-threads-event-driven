@@ -1,0 +1,106 @@
+spring:
+  application:
+    name: java21-virtual-threads-event-driven
+  
+  # Kafka Configuration
+  kafka:
+    bootstrap-servers: localhost:9092
+    
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      retries: 3
+      properties:
+        spring.json.add.type.headers: false
+    
+    consumer:
+      group-id: event-driven-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      enable-auto-commit: false
+      properties:
+        spring.json.trusted.packages: "*"
+        spring.json.use.type.headers: false
+        spring.json.value.default.type: com.example.eventdriven.model.OrderEvent
+    
+    listener:
+      concurrency: 3
+
+  # Virtual Threads Configuration
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 8080
+
+# Management endpoints for monitoring
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,circuitbreakers,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    export:
+      simple:
+        enabled: true
+
+# Logging configuration
+logging:
+  level:
+    org.springframework.kafka: INFO
+    com.example.eventdriven: INFO
+
+# Kafka Topics Configuration
+kafka:
+  topics:
+    order-events: order-events
+    order-processed: order-processed
+    order-failed: order-failed
+
+# Application specific configuration
+app:
+  simulation:
+    failure-rate: 0.3
+    failure-enabled: true
+
+# Resilience4j Configuration
+resilience4j:
+  circuitbreaker:
+    instances:
+      orderProcessingService:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        minimum-number-of-calls: 5
+        automatic-transition-from-open-to-half-open-enabled: true
+      orderProducer:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        minimum-number-of-calls: 5
+        automatic-transition-from-open-to-half-open-enabled: true
+  
+  retry:
+    instances:
+      orderProcessingService:
+        max-attempts: 3
+        wait-duration: 2s
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - java.lang.RuntimeException
+      orderProducer:
+        max-attempts: 3
+        wait-duration: 1s
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - org.springframework.kafka.KafkaException
